@@ -2,6 +2,9 @@ name: Builds
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   Build:
     name: Build (${{ matrix.platform }})
@@ -15,19 +18,37 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - uses: SpecialKO/GA-setup-cpp-n20@master
+    - uses: SpecialKO/GA-setup-cpp-n20@1b63900ecf3f0b7c60ee53aa7be122f2c4fe7a2c # master
 
     - uses: microsoft/setup-msbuild@v2
       with:
         vs-version: '[17.0,18.0)'
 
-    - name: Restore the required Nuget packages
-      run: |
-        nuget restore SKIFsvc.sln
-
     - name: Build the codebase (${{ matrix.platform }})
       run: |
         msbuild SKIFsvc.sln -p:Configuration="Release" -p:Platform="${{ matrix.platform }}" -m
+
+    # The custom entry point bypasses the CRT startup code, so verify that
+    #   the security mitigations and minimal dependencies remain intact
+    - name: Verify the security mitigations and dependencies
+      run: |
+        $VsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $DumpBin = & $VsWhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+        If (-not $DumpBin) { throw "Could not locate dumpbin.exe" }
+
+        $Exe     = (Get-Item ".\Builds\SKIFsvc*.exe").FullName
+        $Info    = (& $DumpBin /nologo /headers /loadconfig $Exe) -join "`n"
+        $Disasm  = (& $DumpBin /nologo /disasm  $Exe) -join "`n"
+        $Imports = @(& $DumpBin /nologo /imports $Exe | Where-Object { $_ -match '^\s+\S+\.dll$' } | ForEach-Object { $_.Trim().ToUpper() } | Sort-Object)
+
+        ForEach ($Flag in "Dynamic base", "NX compatible", "Control Flow Guard", "CF instrumented", "FID table present") {
+          If (-not $Info.Contains($Flag)) { throw "$Exe is missing: $Flag" }
+        }
+
+        If ($Disasm -notmatch 'call\s+@?__security_check_cookie') { throw "$Exe is missing: stack cookies" }
+        If (($Imports -join ",") -ne "KERNEL32.DLL,USER32.DLL") { throw "$Exe has unexpected dependencies: $Imports" }
+
+        Write-Host "$Exe passed all checks"
 
     # Per-platform artifacts; the Merge job combines them and then deletes these
     - uses: actions/upload-artifact@v4
