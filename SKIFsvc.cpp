@@ -132,9 +132,14 @@ int APIENTRY wWinMain(_In_     HINSTANCE hInstance,
 
   for (auto& path : wsTestPaths)
   {
-    if (FileExists (path.c_str()))
+    // LoadLibrary searches the executable folder before the working directory when
+    //   given a relative path, so use the full path to load the exact file we found.
+    wchar_t wszFullPath[MAX_PATH + 2] = { };
+    DWORD   dwLength = GetFullPathNameW (path.c_str(), MAX_PATH, wszFullPath, nullptr);
+
+    if (dwLength > 0 && dwLength < MAX_PATH && FileExists (wszFullPath))
     {
-      wsDllPath = path;
+      wsDllPath = wszFullPath;
       break;
     }
   }
@@ -169,47 +174,60 @@ int APIENTRY wWinMain(_In_     HINSTANCE hInstance,
   DWORD lastError = NO_ERROR;
   SetLastError (    NO_ERROR);
 
-  auto SKModule = LoadLibrary (wsDllPath.c_str());
+  HMODULE SKModule = NULL;
+
+  if (wsDllPath.empty())
+    lastError = ERROR_FILE_NOT_FOUND;
+
+  else if ((SKModule = LoadLibrary (wsDllPath.c_str())) == NULL)
+    lastError = GetLastError ( );
 
   if (SKModule != NULL)
   {
-    auto RunDLL_InjectionManager = (DLL_t)GetProcAddress (SKModule, "RunDLL_InjectionManager");
+    LPCSTR szCommand = "Install";
 
     if (_Signal.Stop)
-      RunDLL_InjectionManager (0, 0, "Remove",  SW_HIDE);
+      szCommand = "Remove";
 
-    else if (_Signal.Start)
-      RunDLL_InjectionManager (0, 0, "Install", SW_HIDE);
-
-    else
+    else if (! _Signal.Start)
     {
 #if _WIN64
-      HANDLE hService = OpenEvent (EVENT_MODIFY_STATE, FALSE, LR"(Local\SK_GlobalHookTeardown64)");
+      HANDLE hService = OpenEvent (SYNCHRONIZE | EVENT_MODIFY_STATE, FALSE, LR"(Local\SK_GlobalHookTeardown64)");
 #else
-      HANDLE hService = OpenEvent (EVENT_MODIFY_STATE, FALSE, LR"(Local\SK_GlobalHookTeardown32)");
+      HANDLE hService = OpenEvent (SYNCHRONIZE | EVENT_MODIFY_STATE, FALSE, LR"(Local\SK_GlobalHookTeardown32)");
 #endif
 
       if (hService != NULL)
       {
-        SetEvent    (hService);
+        // An already signaled event means the service was told to stop, so do not
+        //   mistake a lingering event (kept open by another process) for a running service.
+        if (WaitForSingleObject (hService, 0) != WAIT_OBJECT_0)
+        {
+          SetEvent (hService);
+          szCommand = nullptr;
+        }
+
         CloseHandle (hService);
       }
+    }
 
+    if (szCommand != nullptr)
+    {
+      auto RunDLL_InjectionManager = (DLL_t)GetProcAddress (SKModule, "RunDLL_InjectionManager");
+
+      if (RunDLL_InjectionManager != nullptr)
+        RunDLL_InjectionManager (0, 0, szCommand, SW_HIDE);
       else
-      {
-        RunDLL_InjectionManager (0, 0, "Install", SW_HIDE);
-      }
+        lastError = GetLastError ( );
     }
 
     Sleep (50);
 
     FreeLibrary (SKModule);
   }
-  else
-  {
-    lastError = GetLastError ( );
+
+  if (lastError != NO_ERROR)
     ShowErrorMessage (lastError, (L"There was a problem starting " + wsDllFile), L"SKIFsvc");
-  }
 
   return lastError;
 }
