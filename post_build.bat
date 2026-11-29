@@ -4,6 +4,15 @@
 @REM $1 == $(TargetPath)
 @REM $2 == $(TargetFileName)
 
+@REM Only deploy if a target folder is specified, e.g.
+@REM   setx SKIFSVC_DEPLOY_DIR "D:\Games\Special K\Servlet"
+if not defined SKIFSVC_DEPLOY_DIR exit /b 0
+
+if not exist "%SKIFSVC_DEPLOY_DIR%\" (
+  echo SKIFSVC_DEPLOY_DIR does not exist: "%SKIFSVC_DEPLOY_DIR%"
+  exit /b 1
+)
+
 @REM Terminates any existing instance of the app
 taskkill /im %2 /f /fi "STATUS eq RUNNING"
 
@@ -12,7 +21,7 @@ taskkill /im %2 /f /fi "STATUS eq RUNNING"
 ping 127.0.0.1 -n 2 >nul
 
 @REM Copies the executable to the desired target folder
-copy /b /v /y %1 "D:\Games\Special K\Servlet"
+copy /b /v /y %1 "%SKIFSVC_DEPLOY_DIR%"
 
 @REM Sign the executable (requires knowing TargetPath)
 @REM signtool sign /n "Open Source Developer" /t http://time.certum.pl/ /fd sha256 /v %1
