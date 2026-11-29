@@ -170,8 +170,11 @@ RunService (void)
     if (CombineStrings (wszSVC64,   wszExeFolder,           L"SKIFsvc64.exe") &&
         CombineStrings (wszCmdLine, L"\"SKIFsvc64.exe\" ",  wszArguments))
     {
-      STARTUPINFOW        si = { };
-      PROCESS_INFORMATION pi = { };
+      STARTUPINFOW        si;
+      PROCESS_INFORMATION pi;
+
+      // Initializing using = { } might require memset, which fails to link
+      SecureZeroMemory (&si, sizeof (si));
 
       si.cb          = sizeof (si);
       si.dwFlags     = STARTF_USESHOWWINDOW;
