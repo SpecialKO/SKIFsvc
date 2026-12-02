@@ -45,6 +45,8 @@ jobs:
           If (-not $Info.Contains($Flag)) { throw "$Exe is missing: $Flag" }
         }
 
+        # Shadow stacks are only supported by 64-bit processes
+        If ("${{ matrix.platform }}" -eq "x64" -and -not $Info.Contains("CET compatible")) { throw "$Exe is missing: CET compatible" }
         If ($Disasm -notmatch 'call\s+@?__security_check_cookie') { throw "$Exe is missing: stack cookies" }
         If (($Imports -join ",") -ne "KERNEL32.DLL,USER32.DLL") { throw "$Exe has unexpected dependencies: $Imports" }
 
