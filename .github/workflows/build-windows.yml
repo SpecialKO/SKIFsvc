@@ -16,11 +16,11 @@ jobs:
         platform: [x64, x86]
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
-    - uses: SpecialKO/GA-setup-cpp-n20@1b63900ecf3f0b7c60ee53aa7be122f2c4fe7a2c # master
+    - uses: SpecialKO/GA-setup-cpp-n24@9ebbd99e42159205473b604aa6c8013351f8ac63 # master
 
-    - uses: microsoft/setup-msbuild@v2
+    - uses: microsoft/setup-msbuild@v3
       with:
         vs-version: '[17.0,18.0)'
 
@@ -53,7 +53,7 @@ jobs:
         Write-Host "$Exe passed all checks"
 
     # Per-platform artifacts; the Merge job combines them and then deletes these
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: build-${{ matrix.platform }}
         path: |
@@ -61,7 +61,7 @@ jobs:
         if-no-files-found: error
         retention-days: 1
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: symbols-${{ matrix.platform }}
         path: |
@@ -75,13 +75,13 @@ jobs:
     runs-on: windows-2022
 
     steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         pattern: build-*
         path: Builds
         merge-multiple: true
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         pattern: symbols-*
         path: Symbols
@@ -101,13 +101,13 @@ jobs:
         "has_symbols=$($HasSymbols.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding UTF8 -Append
         Get-ChildItem .\Builds, .\Symbols -ErrorAction SilentlyContinue | Format-Table Name, Length -AutoSize
 
-    - uses: actions/upload-artifact/merge@v4
+    - uses: actions/upload-artifact/merge@v7
       with:
         name: SKIFsvc_${{ env.SKIFsvc_VERSION }}_${{ env.SHORT_SHA }}
         pattern: build-*
         delete-merged: true
 
-    - uses: actions/upload-artifact/merge@v4
+    - uses: actions/upload-artifact/merge@v7
       if: steps.prep.outputs.has_symbols == 'true'
       with:
         name: SKIFsvc_${{ env.SKIFsvc_VERSION }}_${{ env.SHORT_SHA }}_debug_symbols
